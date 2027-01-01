@@ -24,8 +24,8 @@
 
 Play는 가입 기능이 있는 앱에 **앱 안의 계정 삭제**와 **앱 없이 요청할 수 있는 웹 주소**를 모두 요구합니다. [공식 안내](https://support.google.com/googleplay/android-developer/answer/13327111?hl=en)
 
-- [ ] 계정 삭제 작업을 병합하고 서버에 적용합니다.
-- [ ] 실제 메뉴 위치와 웹 주소를 처리방침 5항에 적습니다.
+- [ ] [PR 2](https://github.com/hunyoung529/hankan/pull/2)를 병합하고, 함께 들어오는 `docs/account-deletion.md`의 순서대로 서버에 적용합니다.
+- [ ] 웹 삭제 페이지를 게시할 곳을 정하고, 그 주소를 처리방침 5항에 적습니다. 메뉴 위치는 이미 적어 두었습니다.
 
 ### 4. 개인정보처리방침 게시하기
 

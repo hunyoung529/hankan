@@ -62,19 +62,21 @@ You can decline these and enter food by hand.
 
 ## 5. Retention and deletion
 
-- **Account and food records on the server**: kept until the account is deleted. Deleting the account also deletes its food records.
+- **Account and food records on the server**: kept until the account is deleted. Deleting the account also deletes its food records immediately.
 - **Food you delete in the app**: the record, including its name and note, stays on the server marked as deleted so that your other devices can remove it too. It is erased when the account is deleted.
 - **Server logs and backups**: [TO CONFIRM: retention period under the current Supabase plan]
-- **Records on your phone**: kept until you clear the app's data or uninstall it. Signing out does not remove that account's records from the phone.
+- **Records on your phone**: deleting your account in the app also removes that account's food records and shopping list from that phone. Otherwise, records are kept until you clear the app's data or uninstall it. Signing out does not remove that account's records from the phone.
 - **ML Kit information received by Google**: handled under Google's policies.
 
 <a id="delete-account"></a>
 
 ### How to delete your account
 
-- In the app: [TO CONFIRM: menu location once account deletion is released]
+- In the app, while signed in: **Settings > Delete account > Continue to delete account** [TO CONFIRM: publish only after the version with this feature is released]
 - Without the app: [TO CONFIRM: web deletion request address or email]
-- Time to complete: [TO CONFIRM: for example, within 30 days of verifying the request]
+- Time to complete: immediately once you confirm in the app. For requests made without the app: [TO CONFIRM: immediate for a web page, or for example within 30 days of verification for email]
+
+Deleting your account does not remove copies on your other devices, records made before signing in, or backup files you exported. Please clear the app data and files on each device. Server logs may remain for the retention period stated above.
 
 ## 6. Service providers, international transfer, and sharing
 
