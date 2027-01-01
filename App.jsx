@@ -1114,6 +1114,7 @@ const s = StyleSheet.create({
     maxWidth: 620
   },
   sheet: {
+    flexShrink: 1,
     backgroundColor: colors.paper,
     borderTopLeftRadius: 26,
     borderTopRightRadius: 26,
