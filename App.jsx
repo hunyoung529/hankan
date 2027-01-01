@@ -26,6 +26,8 @@ import {QuickUsePanel} from './src/QuickUsePanel';
 import {usableForCooking} from './src/consumption.mjs';
 import {CookingPanel} from './src/CookingPanel';
 import {ShoppingPanel} from './src/ShoppingPanel';
+import {ResetPassword,NewPassword,DeleteAccount} from './src/AccountPanels';
+import {deleteAccount} from './src/account.mjs';
 
 const KIND = {
   useby: '소비기한',
@@ -89,7 +91,8 @@ function Application() {
   const [email, setEmail] = useState(''),
     [password, setPassword] = useState(''),
     [authBusy, setAuthBusy] = useState(false),
-    [authMessage, setAuthMessage] = useState('');
+    [authMessage, setAuthMessage] = useState(''),
+    [recovering, setRecovering] = useState(false);
   const [notifyEnabled, setNotifyEnabled] = useState(false),
     [notifyReady, setNotifyReady] = useState(false),
     [notifyInfo, setNotifyInfo] = useState(''),
@@ -100,7 +103,7 @@ function Application() {
       y: 0,
       animated: false
     });
-  }, [page, repo]);
+  }, [page, repo, recovering]);
   useEffect(() => {
     if (!cloud) return;
     let alive = true;
@@ -123,8 +126,12 @@ function Application() {
       data: {
         subscription
       }
-    } = cloud.auth.onAuthStateChange((_event, value) => {
+    } = cloud.auth.onAuthStateChange((event, value) => {
       if (alive) {
+        if (event === 'PASSWORD_RECOVERY') {
+          setRecovering(true);
+          setPage('account');
+        } else if (event === 'SIGNED_OUT') setRecovering(false);
         setSession(value);
         setAuthReady(true);
       }
@@ -144,12 +151,20 @@ function Application() {
         const allowed = Platform.OS === 'web' ? url.origin === window.location.origin : url.protocol === 'hankan:' && url.hostname === 'auth';
         if (!allowed) return;
         const code = url.searchParams.get('code');
-        if (!code) return;
+        if (!code) {
+          if (url.searchParams.get('error') || url.hash.includes('error=')) {
+            if (Platform.OS === 'web') window.history.replaceState(null, '', window.location.pathname);
+            setPage('account');
+            setAuthMessage('링크가 만료되었거나 이미 사용되었어요. 메일을 다시 요청해 주세요.');
+          }
+          return;
+        }
         const {
+          data,
           error
         } = await cloud.auth.exchangeCodeForSession(code);
         if (Platform.OS === 'web') window.history.replaceState(null, '', window.location.pathname);
-        if (alive) setAuthMessage(error ? '인증 링크를 처리하지 못했어요. 메일 인증 후 이메일과 비밀번호로 로그인해 주세요.' : '메일 인증을 완료했어요.');
+        if (alive) setAuthMessage(error ? '인증 링크를 처리하지 못했어요. 메일 인증 후 이메일과 비밀번호로 로그인해 주세요. 비밀번호 재설정은 메일을 요청한 기기에서 링크를 열어 주세요.' : data.redirectType === 'recovery' ? '' : '메일 인증을 완료했어요.');
       } catch {
         if (alive) setAuthMessage('메일 인증 후 이메일과 비밀번호로 로그인해 주세요.');
       }
@@ -413,7 +428,12 @@ function Application() {
             }]}>{t('먼저 쓰기 · {names}', {
                 names: r.urgent.map(x => t(x)).join(', ')
               })}</Text>}</Pressable>)}{!visibleRecipes.length && <View style={s.empty}><Text style={s.h3}>{t("조건에 맞는 메뉴가 없어요.")}</Text><Text style={s.muted}>{t("검색어나 보유 재료·시간 조건을 바꿔 보세요.")}</Text></View>}<Text style={s.footnote}>{t("분량과 양념은 레시피에서 확인해 주세요. 메뉴를 열어도 재고를 자동으로 차감하지 않아요.")}</Text></>}
-   {page === 'account' && <><View style={s.panel}><Text style={s.h3}>{t('언어')}</Text><Text style={s.muted}>{t('기기 언어를 기준으로 시작하며, 선택한 언어는 이 기기에 저장해요.')}</Text><Choices testID="language" values={LANGUAGES.map(x => [x.code, x.label])} value={locale} disabled={languageBusy} onChange={setLanguage} /><Text style={s.small}>{t('저장된 이름과 메모는 번역하지 않아요.')}</Text></View><View style={s.panel}><Text style={s.h3}>{t('앱 정보')}</Text><View style={s.sectionTitle}><Text style={s.muted}>{t('현재 버전')}</Text><Text testID="settings-version" style={s.h3}>v{APP_VERSION}</Text></View><Text style={s.small}>{Platform.OS === 'web' ? t('웹 미리보기') : t('빌드 번호') + ' ' + (Platform.OS === 'ios' ? IOS_BUILD : ANDROID_BUILD) + ' · ' + (Platform.OS === 'ios' ? 'iOS' : 'Android')}</Text></View><Text style={s.eyebrow}>MY KITCHEN, ANYWHERE</Text><Text style={s.title}>{t('내 냉장고를\n안전하게 이어서.')}</Text>
+   {page === 'account' && <>
+    {owner && recovering && <NewPassword auth={cloud.auth} onDone={result => {
+            setRecovering(false);
+            setAuthMessage(result.othersSignedOut ? '비밀번호를 바꿨어요. 다른 기기에서는 다시 로그인해 주세요.' : '비밀번호를 바꿨지만 다른 기기의 로그아웃은 확인하지 못했어요.');
+          }} />}
+    <View style={s.panel}><Text style={s.h3}>{t('언어')}</Text><Text style={s.muted}>{t('기기 언어를 기준으로 시작하며, 선택한 언어는 이 기기에 저장해요.')}</Text><Choices testID="language" values={LANGUAGES.map(x => [x.code, x.label])} value={locale} disabled={languageBusy} onChange={setLanguage} /><Text style={s.small}>{t('저장된 이름과 메모는 번역하지 않아요.')}</Text></View><View style={s.panel}><Text style={s.h3}>{t('앱 정보')}</Text><View style={s.sectionTitle}><Text style={s.muted}>{t('현재 버전')}</Text><Text testID="settings-version" style={s.h3}>v{APP_VERSION}</Text></View><Text style={s.small}>{Platform.OS === 'web' ? t('웹 미리보기') : t('빌드 번호') + ' ' + (Platform.OS === 'ios' ? IOS_BUILD : ANDROID_BUILD) + ' · ' + (Platform.OS === 'ios' ? 'iOS' : 'Android')}</Text></View><Text style={s.eyebrow}>MY KITCHEN, ANYWHERE</Text><Text style={s.title}>{t('내 냉장고를\n안전하게 이어서.')}</Text>
     <View style={s.panel}><Text style={s.h3}>{owner ? t("서버에 연결된 내 계정") : t("로그인하고 재료 보관하기")}</Text><Text style={s.muted}>{owner ? session.user.email : t("기기 안의 기록은 로그인 없이도 사용할 수 있어요. 로그인하면 같은 계정의 휴대폰끼리 재료를 동기화해요.")}</Text>
      {!cloudConfigured ? <Text style={s.warning}>{t("서버 연결 설정을 준비 중이에요. 지금은 이 기기에 저장됩니다.")}</Text> : owner ? <><Text style={s.muted}>{network.error ? t(network.error) : network.time ? t('마지막 동기화 {time}', {
                   time: network.time.toLocaleTimeString(localeTag(locale))
@@ -435,7 +455,7 @@ function Application() {
                 if (error) throw error;
                 setPassword('');
                 setAuthMessage('로그아웃했어요. 계정별 재료는 분리해서 보관합니다.');
-              })}>{t("로그아웃")}</Button></> : <><Text style={s.small}>{t("Supabase 관리 계정과 별도로 한칸 앱 계정을 만들어 주세요.")}</Text><Field label={t("이메일")} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" /><Field label={t("비밀번호")} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete="current-password" placeholder={t("8자 이상")} /><Button testID="sign-in" disabled={authBusy} onPress={() => auth(false)}>{t("로그인")}</Button><Button secondary disabled={authBusy} onPress={() => auth(true)}>{t("이메일로 회원가입")}</Button></>}
+              })}>{t("로그아웃")}</Button><ResetPassword auth={cloud.auth} email={session.user.email} /></> : <><Text style={s.small}>{t("Supabase 관리 계정과 별도로 한칸 앱 계정을 만들어 주세요.")}</Text><Field label={t("이메일")} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" /><Field label={t("비밀번호")} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete="current-password" placeholder={t("8자 이상")} /><Button testID="sign-in" disabled={authBusy} onPress={() => auth(false)}>{t("로그인")}</Button><Button secondary disabled={authBusy} onPress={() => auth(true)}>{t("이메일로 회원가입")}</Button><ResetPassword auth={cloud.auth} email={email} /></>}
      {!!(authMessage || authError) && <Text style={s.warning}>{t(authMessage || authError)}</Text>}
     </View>
     {conflicts.length > 0 && <View style={s.panel}><Text style={s.h3}>{t("다른 기기에서도 수정했어요.")}</Text><Text style={s.muted}>{t("유지할 내용을 선택해 주세요. 선택 전까지 이 기록의 전송은 멈춰 있어요.")}</Text>{conflicts.map(r => <View key={r.id} style={s.conflict}><Text style={s.itemName}>{r.data.name}</Text><Text style={s.muted}>{t('이 기기: {value}', {
@@ -446,6 +466,18 @@ function Application() {
     <View style={s.panel}><View style={s.sectionTitle}><Text style={s.h3}>{t("기한 알림")}</Text><Switch testID="alerts" accessibilityLabel={t("기한 알림")} disabled={!remindersSupported} value={notifyEnabled} onValueChange={toggleAlerts} trackColor={{
                 true: '#789b6f'
               }} /></View><Text style={s.muted}>{remindersSupported ? t("3일 전 · 1일 전 · 당일 오전 9시에 알려드려요. 휴대폰에서 직접 예약해 서버 알림 비용이 없어요.") : t("휴대폰용 한칸 앱에서 날짜 알림을 켤 수 있어요.")}</Text>{remindersSupported && <Text style={s.small}>{t(notifyInfo)} · {t('앱을 열 때 예약을 갱신해요.')}</Text>}<ReminderPreview items={items} enabled={notifyEnabled}/></View>
+    {owner && <DeleteAccount key={owner} email={session.user.email} onDelete={async deletePassword => {
+            const result = await deleteAccount({
+              auth: cloud.auth,
+              rpc: name => cloud.rpc(name),
+              user: session.user,
+              password: deletePassword,
+              clearLocal: () => Promise.all([repo.erase(), shopping.erase()])
+            });
+            setEmail('');
+            setPassword('');
+            setAuthMessage(result.localCleared ? '계정과 서버에 저장된 재료를 삭제했어요.' : '계정과 서버의 재료는 삭제했지만 이 기기의 기록을 지우지 못했어요. 휴대폰 설정에서 한칸 앱 데이터를 지워 주세요.');
+          }} />}
     <View style={s.panel}><Text style={s.h3}>{t("백업과 복원")}</Text><Text style={s.muted}>{t("파일로 따로 보관할 수도 있어요. 백업에는 재료 이름·날짜·메모가 포함됩니다.")}</Text><Button secondary testID="export" onPress={() => run(() => exportText(JSON.stringify({
               format: 'hankan-v1',
               items

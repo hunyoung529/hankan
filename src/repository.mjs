@@ -26,11 +26,11 @@ export function mergeSync(local,result){
  });return [...merged,...remote.values()];
 }
 export function createRepository({owner=null,storage,newId}){
- let state={records:[],ready:false,error:null},chain=Promise.resolve(),inflight=null;
+ let state={records:[],ready:false,error:null},chain=Promise.resolve(),inflight=null,erased=false;
  const listeners=new Set(),key=storageKey(owner),emit=()=>listeners.forEach(fn=>fn());
  const queue=fn=>{const task=chain.then(fn);chain=task.catch(()=>{});return task;};
  const persist=async records=>{await storage.setItem(key,JSON.stringify({format:'hankan-mobile-v1',records}));state={records,ready:true,error:null};emit();};
- const guard=()=>{if(!state.ready||state.error)throw Error('저장 데이터를 읽지 못했어요. 원본을 백업한 뒤 복구해 주세요.');};
+ const guard=()=>{if(erased)throw Error('삭제한 계정의 기록은 저장할 수 없어요.');if(!state.ready||state.error)throw Error('저장 데이터를 읽지 못했어요. 원본을 백업한 뒤 복구해 주세요.');};
  return {
   owner,subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn)},getSnapshot:()=>state,
   load:()=>queue(async()=>{try{const raw=await storage.getItem(key);let records=[];if(raw){const data=JSON.parse(raw);if(data.format!=='hankan-mobile-v1'||!Array.isArray(data.records))throw Error('Invalid storage');records=data.records.map(parseRecord);if(new Set(records.map(r=>r.id)).size!==records.length)throw Error('Duplicate records');}state={records,ready:true,error:null};}catch{state={records:[],ready:true,error:'기록을 읽지 못해 원본 보호를 위해 저장을 멈췄어요.'};}emit()}),
@@ -41,6 +41,8 @@ export function createRepository({owner=null,storage,newId}){
   importItems:incoming=>queue(async()=>{guard();const existing=new Set(state.records.map(r=>r.id));const newItems=incoming.filter(i=>!existing.has(i.id)).map(normalizeItem);if(visibleItems(state.records).length+newItems.length>100)throw Error('가져오면 최대 100개를 초과해요.');const records=newItems.map(data=>({id:data.id,data,version:0,mutationId:newId(),deleted:false,dirty:true,conflict:null}));records.forEach(parseRecord);await persist([...state.records,...records]);return newItems.length;}),
   resolve:(id,choice)=>queue(async()=>{guard();const old=state.records.find(r=>r.id===id);if(!old?.conflict)return;const next=choice==='server'?old.conflict:{...old,version:old.conflict.version,mutationId:newId(),conflict:null};await persist(state.records.map(r=>r.id===id?next:r));}),
   sync(transport){if(inflight)return inflight;inflight=(async()=>{const changes=await queue(async()=>{guard();return changesFor(state.records)});const result=await transport(changes);await queue(async()=>{guard();await persist(mergeSync(state.records,result))});return result;})().finally(()=>{inflight=null});return inflight},
-  raw:()=>storage.getItem(key)
+  raw:()=>storage.getItem(key),
+  // A sync still in flight must not write the deleted account's records back.
+  erase:()=>queue(async()=>{erased=true;await storage.removeItem(key);state={records:[],ready:true,error:null};emit();})
  };
 }

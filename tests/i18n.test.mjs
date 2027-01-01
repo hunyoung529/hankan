@@ -37,7 +37,7 @@ test('all catalog interpolation parameters are preserved in English',()=>{
 });
 test('authored UI messages, recipe content, enums and application errors have English translations',()=>{
  const keys=new Set();
- for(const filename of ['App.jsx','src/ReminderPreview.jsx','src/RebuyPanel.jsx','src/CookingPanel.jsx','src/QuickUsePanel.jsx','src/ShoppingPanel.jsx','src/LocaleProvider.jsx','src/reminderPlan.mjs','src/i18n.mjs']){
+ for(const filename of ['App.jsx','src/ReminderPreview.jsx','src/RebuyPanel.jsx','src/CookingPanel.jsx','src/QuickUsePanel.jsx','src/ShoppingPanel.jsx','src/AccountPanels.jsx','src/LocaleProvider.jsx','src/reminderPlan.mjs','src/i18n.mjs']){
   const ast=parse(readFileSync(new URL(filename,root),'utf8'),{sourceType:'module',plugins:['jsx']});
   traverse(ast,{
    CallExpression(p){if(!['t','message'].includes(p.node.callee.name))return;const arg=p.get('arguments.0');if(!arg?.node)return;if(arg.isStringLiteral())keys.add(arg.node.value);else if(arg.isConditionalExpression())for(const k of ['consequent','alternate'])if(arg.node[k].type==='StringLiteral')keys.add(arg.node[k].value);},
@@ -46,7 +46,7 @@ test('authored UI messages, recipe content, enums and application errors have En
  }
  for(const recipe of RECIPES)for(const value of [recipe.title,recipe.subtitle,recipe.amounts,recipe.basics,...recipe.steps])keys.add(value);
  for(const key of [...INGREDIENTS,'전체','냉장','냉동','실온','임박','지남','개','팩','봉','단','소비기한','유통기한','표시 종류 확인','제조·포장일'])keys.add(key);
- for(const file of ['src/consumption.mjs','src/shopping.mjs','src/domain.mjs','src/repository.mjs','src/ocr.native.js','src/ocr.web.js','src/ocrPipeline.mjs','src/label.mjs','src/cloud.js','src/backup.js','src/reminders.native.js']){
+ for(const file of ['src/consumption.mjs','src/shopping.mjs','src/domain.mjs','src/repository.mjs','src/ocr.native.js','src/ocr.web.js','src/ocrPipeline.mjs','src/label.mjs','src/cloud.js','src/account.mjs','src/backup.js','src/reminders.native.js']){
   const ast=parse(readFileSync(new URL(file,root),'utf8'),{sourceType:'module'});
   traverse(ast,{StringLiteral(p){const value=p.node.value;if(/[가-힣]/.test(value)&&value.length>15)keys.add(value);}});
  }
