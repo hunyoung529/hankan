@@ -12,7 +12,8 @@ import {pantryView} from './src/pantryView.mjs';
 import { recommend } from './src/domain.mjs';
 import { createRepository, visibleItems } from './src/repository.mjs';
 import { cloud, cloudConfigured, cloudTransport } from './src/cloud';
-import { askReminders, refreshReminders, remindersSupported } from './src/reminders';
+import { askReminders, refreshReminders, remindersAllowed, remindersSupported } from './src/reminders';
+import {useReminderSchedule} from './src/useReminderSchedule.mjs';
 import { ocrSupported, readLabel } from './src/ocr';
 import { scanSummary, applyScan, scanRegions, reuseItem, previousNames } from './src/label.mjs';
 import { exportText, pickBackup } from './src/backup';
@@ -93,7 +94,6 @@ function Application() {
     [authMessage, setAuthMessage] = useState('');
   const [notifyEnabled, setNotifyEnabled] = useState(false),
     [notifyReady, setNotifyReady] = useState(false),
-    [notifyInfo, setNotifyInfo] = useState(''),
     [importPreview, setImportPreview] = useState(null);
   const [day, setDay] = useState(today());
   useEffect(() => {
@@ -221,24 +221,17 @@ function Application() {
       clearInterval(timer);
     };
   }, [sync]);
-  useEffect(() => {
-    let active = true;
-    if (notifyReady && authReady && snapshot.ready) {
-      refreshReminders(items, notifyEnabled, locale).then(n => {
-        if (active) setNotifyInfo(notifyEnabled ? message('날짜별 알림 {count}개 예약됨', {
-          count: n
-        }) : '알림이 꺼져 있어요.');
-      }).catch(e => {
-        if (active) setNotifyInfo(e.message);
-      });
-    }
-    return () => {
-      active = false;
-    };
-  }, [items, notifyEnabled, notifyReady, authReady, snapshot.ready, day, locale]);
-  useEffect(() => () => {
-    refreshReminders([], false).catch(() => {});
-  }, [repo]);
+  const notifyInfo = useReminderSchedule({
+    repo,
+    items,
+    ready: notifyReady && authReady && snapshot.ready,
+    enabled: notifyEnabled,
+    locale,
+    day,
+    refresh: refreshReminders,
+    isAllowed: remindersAllowed,
+    appState: AppState
+  });
   const run = async fn => {
     try {
       await fn();
