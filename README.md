@@ -163,7 +163,7 @@ Windows에서 폴더 경로가 길면 CMake 빌드가 실패할 수 있습니다
 
 iOS 빌드는 macOS와 Xcode가 필요합니다. 이 Windows 작업 환경에서는 iOS JavaScript 번들까지 검증하고, Swift 모듈의 기기 실행은 검증하지 않았습니다. macOS에서 `npx expo run:ios`로 네이티브 모듈을 포함해 빌드합니다.
 
-앱 식별자 `com.hankan.app`은 개발용 초안입니다. 앱스토어 제출 전 소유한 고유 식별자, 서명 인증서, 앱 아이콘과 개인정보 안내를 확정해야 합니다. 로컬 Android 시험 빌드는 Expo의 개발용 서명을 사용하며 스토어 제출용 서명이 아닙니다.
+앱 식별자 `com.hankan.app`은 개발용 초안입니다. 앱스토어 제출 전 소유한 고유 식별자와 서명 인증서, 개인정보처리방침을 확정해야 합니다. 순서는 [docs/play-release.md](docs/play-release.md)에 정리했고, 처리방침 초안은 [한국어](docs/privacy-policy.ko.md)·[영어](docs/privacy-policy.en.md)로 있습니다. 앱 아이콘은 `assets/`에 있으며 `scripts/render-icons.mjs`로 다시 만듭니다. 로컬 Android 시험 빌드는 Expo의 개발용 서명을 사용하며 스토어 제출용 서명이 아닙니다.
 
 ## 테스트와 아직 남은 검증
 
