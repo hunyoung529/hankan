@@ -26,8 +26,16 @@
 
 되돌리기: `drop function public.delete_my_account();`. 이미 삭제한 계정은 복구되지 않습니다.
 
-## 웹 삭제 페이지 올리기
+## 웹 삭제 페이지 올리기 (Cloudflare Pages)
 
-`.env.local`을 채우고 `npm run build:delete-page`를 실행하면 `dist-delete-account/`가 생깁니다. 이 폴더를 HTTPS 정적 호스팅에 올립니다. 공개 URL과 publishable key만 들어갑니다. 그 주소를 Play Console의 데이터 보안 > 계정 삭제 URL과 개인정보처리방침에 넣습니다.
+GitHub Pages는 [비밀번호를 보내는 페이지에 쓰지 말라고 안내](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)하므로 사용하지 않습니다.
+
+1. `.env.local`을 채우고 `npm run build:delete-page`를 실행합니다. `dist-delete-account/`에 공개 URL과 publishable key만 들어갑니다.
+2. Cloudflare의 Workers & Pages에서 [Drag and drop](https://developers.cloudflare.com/pages/get-started/direct-upload/)으로 `dist-delete-account/` 전체를 올립니다.
+3. `https://프로젝트이름.pages.dev/delete-account/`를 마지막 `/`까지 그대로 Supabase의 Redirect URLs에 추가합니다.
+4. 시험 계정으로 비밀번호 삭제와 메일 링크 삭제를 확인합니다.
+5. 같은 주소를 Play Console의 데이터 보안 > 계정 삭제 URL과 개인정보처리방침에 넣습니다.
+
+페이지를 고치면 같은 프로젝트의 Create a new deployment로 다시 올립니다.
 
 요건: https://support.google.com/googleplay/android-developer/answer/13327111

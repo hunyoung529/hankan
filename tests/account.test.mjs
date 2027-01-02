@@ -108,7 +108,7 @@ test('web deletion page is bilingual, names the app and builds with public setti
  try{
   await assert.rejects(buildDeletePage({url:'https://x.supabase.co',key:'sb_secret_x',out}));
   await buildDeletePage({url:'https://x.supabase.co',key:'sb_publishable_x',out});
-  assert.deepEqual((await readdir(out)).sort(),['flow.mjs','index.html','page.css','page.mjs']);
-  const built=await readFile(new URL('index.html',out),'utf8');assert.match(built,/connect-src https:\/\/x\.supabase\.co;/);assert.ok(!built.includes('__'));
+  const page=new URL('delete-account/',out);assert.deepEqual((await readdir(out)).sort(),['_headers','delete-account']);assert.deepEqual((await readdir(page)).sort(),['flow.mjs','index.html','page.css','page.mjs']);assert.match(await readFile(new URL('_headers',out),'utf8'),/frame-ancestors 'none'/);
+  const built=await readFile(new URL('index.html',page),'utf8');assert.match(built,/connect-src https:\/\/x\.supabase\.co;/);assert.ok(!built.includes('__'));
  }finally{await rm(dir,{recursive:true});}
 });
