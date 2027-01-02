@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {extractDates,normalizeItem} from '../src/domain.mjs';
-import {extractNames,applyScan,combineReadings,scanSummary,scanRegions,scanSize} from '../src/label.mjs';
+import {extractNames,applyScan,combineReadings,scanSummary,scanRegions,scanSize,nextStep} from '../src/label.mjs';
+import {runLabelPipeline} from '../src/ocrPipeline.mjs';
 
 test('stamped dates tolerate OCR confusions, full-width print, spaces and separated labels',()=>{
  const fixtures=[
@@ -56,4 +57,26 @@ test('crop passes overlap, cover the photo, and keep large camera images within 
   }
   assert.ok(strips[0].y+strips[0].height>strips[1].y);
  }
+});
+
+test('two-photo capture moves on only when a photo gave something, and a visible front date makes the second optional',()=>{
+ assert.equal(nextStep('front',scanSummary('부침용 두부')).step,'date');
+ assert.equal(nextStep('front',scanSummary('')).step,null);
+ assert.equal(nextStep('front',scanSummary('두부\n우유')).step,'date');
+ const both=nextStep('front',scanSummary('부침용 두부\n소비기한 2026.09.20'));assert.equal(both.step,'date');assert.match(both.message,/건너뛰어도/);
+ assert.equal(nextStep('date',scanSummary('2026.09.20 까지')).step,'done');
+ assert.equal(nextStep('date',scanSummary('제조일자 2026.09.10')).step,null);
+ assert.equal(nextStep('name',scanSummary('부침용 두부')).step,null);
+});
+test('front and date photos never overwrite what the other already settled',()=>{
+ const blank={id:'x',name:'',ingredient:'기타',date:'',verified:false,quantity:1};
+ const front=applyScan(blank,'부침용 두부\n소비기한 2026.09.20',{},'front');assert.equal(front.form.name,'부침용 두부');assert.equal(front.form.date,'2026-09-20');assert.equal(front.form.verified,false);
+ const date=applyScan(front.form,'제품명 국산콩 찌개두부\n소비기한 2026.09.25',front.auto,'date');assert.equal(date.form.name,'부침용 두부');assert.equal(date.form.date,'2026-09-25');
+ assert.equal(applyScan(blank,'제품명 국산콩 찌개두부\n소비기한 2026.09.25',{},'date').form.name,'국산콩 찌개두부');
+ const confirmed={...date.form,verified:true},again=applyScan(confirmed,'고소한 두유\n2026.10.01',date.auto,'front');
+ assert.equal(again.form.date,'2026-09-25');assert.equal(again.form.verified,true);
+});
+test('the front photo skips the slow date search but still reads the name again when unsure',async()=>{
+ const modes=[];await runLabelPipeline({width:1200,height:600,target:'front',recognize:async(r,m)=>{modes.push(m);return {text:'부침용 두부'};}});assert.deepEqual(modes,['standard']);
+ modes.length=0;await runLabelPipeline({width:1200,height:600,target:'front',recognize:async(r,m)=>{modes.push(m);return {text:''};}});assert.ok(!modes.includes('date'));assert.ok(modes.includes('name'));
 });

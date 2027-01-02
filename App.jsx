@@ -15,7 +15,7 @@ import { cloud, cloudConfigured, cloudTransport } from './src/cloud';
 import { askReminders, refreshReminders, remindersAllowed, remindersSupported } from './src/reminders';
 import {useReminderSchedule} from './src/useReminderSchedule.mjs';
 import { ocrSupported, readLabel } from './src/ocr';
-import { scanSummary, applyScan, scanRegions, reuseItem, previousNames } from './src/label.mjs';
+import { scanSummary, applyScan, scanRegions, reuseItem, previousNames, nextStep } from './src/label.mjs';
 import { exportText, pickBackup } from './src/backup';
 import { Button, Choices, Field, Check, FoodIcon, Fridge, colors } from './src/ui';
 import { LocaleProvider, useI18n } from './src/LocaleProvider';
@@ -606,7 +606,7 @@ function Editor({
   const [form, setForm] = useState(initial),
     [asset, setAsset] = useState(null),
     [crop, setCrop] = useState('full'),
-    [target, setTarget] = useState('both');
+    [step, setStep] = useState(!initial.name ? 'front' : !initial.date ? 'date' : 'done');
   const [busy, setBusy] = useState(false),
     [saving, setSaving] = useState(false),
     [error, setError] = useState(''),
@@ -634,14 +634,14 @@ function Editor({
       verified: false
     } : {})
   }));
-  const scan = async (photo = asset, area = crop, readTarget = target) => {
+  const scan = async (photo = asset, area = crop, readTarget = photo?.role || 'front') => {
     if (!photo || operation.current || !ocrSupported) return;
     operation.current = true;
     const current = ++token.current;
     setBusy(true);
     setError('');
     setShowRaw(false);
-    if (readTarget !== 'name') {
+    if (readTarget === 'date') {
       setCandidates([]);
       field('verified', false);
     }
@@ -658,13 +658,14 @@ function Editor({
       if (isCancelled()) return;
       const summary = scanSummary(result);
       setRaw(summary.text);
-      if (readTarget !== 'name') setCandidates(summary.dates);
+      if (readTarget === 'date') setCandidates(summary.dates);else if (readTarget === 'front') setCandidates(old => old.length ? old : summary.dates);
       if (readTarget !== 'date') setNames(summary.names);
       const applied = applyScan(formRef.current, result, auto.current, readTarget);
       auto.current = applied.auto;
       setForm(applied.form);
-      const nameMessage = readTarget !== 'date' && !summary.names[0]?.automatic ? summary.names.length ? '이름이 확실하지 않아 후보로 남겼어요. 맞는 제품 이름을 선택해 주세요.' : '제품 이름을 찾지 못했어요. 제품 앞면을 찍거나 이름을 직접 입력해 주세요.' : '제품 이름과 날짜를 확인한 뒤 저장해 주세요.';
-      setScanMessage(readTarget === 'date' ? summary.message : nameMessage);
+      const next = nextStep(readTarget, summary);
+      setScanMessage(next.message);
+      if (next.step) setStep(next.step);
       setShowPhoto(false);
     } catch (e) {
       if (!isCancelled()) {
@@ -676,7 +677,7 @@ function Editor({
       if (!isCancelled()) setBusy(false);
     }
   };
-  const pick = async (camera, edit = false) => {
+  const pick = async (camera, edit = false, role = step === 'date' ? 'date' : 'front') => {
     if (operation.current) return;
     operation.current = true;
     setBusy(true);
@@ -692,7 +693,7 @@ function Editor({
         allowsEditing: edit
       });
       if (result.canceled || !active.current) return;
-      const img = result.assets[0];
+      const img = {...result.assets[0], role};
       if (img.fileSize > 20 * 1024 * 1024 || img.width * img.height > 40000000) throw Error('20MB 이하의 사진을 선택해 주세요.');
       token.current++;
       setAsset(img);
@@ -700,7 +701,7 @@ function Editor({
       setRaw('');
       setShowPhoto(true);
       operation.current = false;
-      if (ocrSupported) await scan(img, 'full', target);else setScanMessage('이 환경에서는 이름과 날짜를 직접 입력해 주세요.');
+      if (ocrSupported) await scan(img, 'full', role);else setScanMessage('이 환경에서는 이름과 날짜를 직접 입력해 주세요.');
     } catch (e) {
       if (active.current) setError(e.message);
     } finally {
@@ -721,7 +722,7 @@ function Editor({
         format: SaveFormat.PNG
       });
       if (active.current) {
-        setAsset(img);
+        setAsset({...img, role: asset.role});
         setCrop('full');
         setScanMessage('사진을 돌렸어요. 다시 읽기를 눌러 주세요.');
         setRaw('');
@@ -758,18 +759,27 @@ function Editor({
   };
   const prior = previous.filter(x => x.id !== initial.id),
     isEdit = editing;
-  return <Sheet visible title={isEdit ? t("재료 기록 수정") : t("사진 한 장, 한 칸 기록.")} onClose={onClose}>
+  return <Sheet visible title={isEdit ? t("재료 기록 수정") : t("앞면 한 장, 날짜 한 장.")} onClose={onClose}>
   {isEdit&&<RebuyPanel name={initial.name} disabled={busy||saving||!shoppingReady} onAdd={()=>onAddShopping(initial)}/>}
   {initial.fromShopping&&<Text style={s.warning}>{t("장보기 이름을 가져왔어요. 수량·보관 위치·포장지 날짜를 확인해 주세요. 저장 전에는 냉장고에 추가되지 않아요.")}</Text>}
-  <Text style={s.muted}>{t("제품 이름이 있는 앞면과 날짜 부분을 따로 찍어도 돼요.")}</Text>
-  <Choices testID="scan-target" values={[["both", "이름 + 날짜"], ["name", "품목명만"], ["date", "날짜만"]]} value={target} onChange={v => {
-      if (!operation.current) setTarget(v);
-    }} labelFor={t} />
-  <View style={s.row}><Button testID="take-photo" disabled={busy || saving} secondary onPress={() => pick(true)} style={{
-        flex: 1
-      }}>{t("사진 촬영")}</Button><Button testID="choose-photo" disabled={busy || saving} secondary onPress={() => pick(false)} style={{
-        flex: 1
-      }}>{t("사진 선택")}</Button></View>
+  <View testID={`capture-${step}`} style={[s.panel, {
+      padding: 16,
+      marginBottom: 0,
+      gap: 10
+    }]}>
+   <Choices testID="capture-step" disabled={busy || saving} values={[["front", "1 · 앞면"], ["date", "2 · 날짜"]]} value={step} onChange={setStep} labelFor={t} />
+   <Text style={s.itemName}>{t(step === 'front' ? '제품 이름이 크게 보이는 앞면을 찍어 주세요.' : step === 'date' ? '날짜가 찍힌 곳을 찍어 주세요.' : '이름과 날짜를 확인하고 저장해 주세요.')}</Text>
+   <Text style={s.small}>{t(step === 'front' ? '이름이 화면에 가득 차게 가까이 찍으면 더 잘 읽어요.' : step === 'date' ? '설명표에 없으면 뚜껑, 바닥, 옆면, 봉투 접힌 곳을 확인해 주세요.' : '다시 찍으려면 위에서 앞면이나 날짜를 선택해 주세요.')}</Text>
+   {step !== 'done' && <><View style={s.row}><Button testID="take-photo" disabled={busy || saving} onPress={() => pick(true)} style={{
+          flex: 1
+        }}>{t(step === 'front' ? '앞면 촬영' : '날짜 촬영')}</Button><Button testID="choose-photo" disabled={busy || saving} secondary onPress={() => pick(false)} style={{
+          flex: 1
+        }}>{t("사진 선택")}</Button></View>
+   <Button testID="skip-step" secondary disabled={busy || saving} onPress={() => {
+          setScanMessage('');
+          setStep(step === 'front' ? 'date' : 'done');
+        }}>{t(step === 'front' ? '앞면 건너뛰기' : '날짜 사진 건너뛰기')}</Button></>}
+  </View>
   {busy && <View style={s.row}><ActivityIndicator color={colors.green} /><Text testID="scan-message" accessibilityLiveRegion="polite" style={[s.muted, {
         flex: 1
       }]}>{t(scanMessage || '사진을 준비하고 있어요…')}</Text></View>}
@@ -781,6 +791,7 @@ function Editor({
         const item = prior.find(x => x.id === id);
         auto.current = {};
         setForm(reuseItem(item, initial.id));
+        setStep('date');
         setScanMessage('이전 이름을 가져왔어요. 이번 제품의 날짜를 입력하거나 촬영해 주세요.');
       }} /></View>}
   <View style={[s.panel, {
@@ -794,7 +805,7 @@ function Editor({
           borderWidth: 1,
           borderColor: colors.green
         }]}><Text style={s.itemName}>{n.name}</Text><Text style={s.small}>{t(n.source)}{n.confidence === 'review' ? t(' · 직접 확인 필요') : ''}</Text></Pressable>)}</>}
-   {asset && <Button testID="retry-name" secondary disabled={busy || saving || !ocrSupported} onPress={() => scan(asset, crop, 'name')}>{t("품목명만 다시 읽기")}</Button>}
+   {asset?.role === 'front' && <Button testID="retry-name" secondary disabled={busy || saving || !ocrSupported} onPress={() => scan(asset, crop, 'name')}>{t("품목명만 다시 읽기")}</Button>}
   </View>
   <View style={[s.panel, {
       padding: 16,
@@ -831,7 +842,7 @@ function Editor({
           if (!operation.current) setCrop(v);
         }} labelFor={t} /><View style={s.row}><Button testID="rotate-photo" secondary disabled={busy || saving} onPress={rotate} style={{
             flex: 1
-          }}>{t("90° 돌리기")}</Button>{Platform.OS !== 'web' && <Button secondary disabled={busy || saving} onPress={() => pick(false, true)} style={{
+          }}>{t("90° 돌리기")}</Button>{Platform.OS !== 'web' && <Button secondary disabled={busy || saving} onPress={() => pick(false, true, asset.role)} style={{
             flex: 1
           }}>{t("영역 잘라 선택")}</Button>}</View><Button testID="scan" disabled={busy || saving || !ocrSupported} onPress={() => scan()}>{t("선택한 영역 다시 읽기")}</Button></>}
    {!ocrSupported && <Text style={s.warning}>{t("사진 인식은 최신 한칸 설치형 앱에서 사용할 수 있어요.")}</Text>}

@@ -4,7 +4,8 @@ import {scanRegions,combineReadings,hasExpiry,hasReliableName} from './label.mjs
 export async function runLabelPipeline({width,height,crop='full',target='both',recognize,onProgress=()=>{},isCancelled=()=>false,canContinue=()=>true}){
  const readings=[],regions=scanRegions(width,height,crop),done=new Set();
  const result=()=>combineReadings(readings);
- const dateMissing=()=>target!=='name'&&!hasExpiry(result());
+ // The front photo reports a date if one is visible, but the slow date search waits for the date photo.
+ const dateMissing=()=>target!=='name'&&target!=='front'&&!hasExpiry(result());
  const nameMissing=()=>target!=='date'&&!hasReliableName(result());
  const pass=async(region,mode,message)=>{
   if(isCancelled())throw Error('사진 인식을 중단했어요.');
@@ -18,7 +19,7 @@ export async function runLabelPipeline({width,height,crop='full',target='both',r
   }catch(error){if(!readings.length||isCancelled())throw error;}
   return true;
  };
- await pass(regions[0],'standard',target==='name'?'제품 이름을 읽고 있어요…':'품목명과 날짜를 읽고 있어요…');
+ await pass(regions[0],'standard',target==='name'||target==='front'?'제품 이름을 읽고 있어요…':'품목명과 날짜를 읽고 있어요…');
  if(dateMissing())await pass(regions[0],'date','날짜 숫자를 선명하게 보정하고 있어요…');
  if(dateMissing())for(const region of regions.slice(1)){
   await pass(region,'standard','작은 날짜를 확대해서 확인하고 있어요…');
