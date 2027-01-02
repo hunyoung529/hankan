@@ -25,6 +25,7 @@ import {createShoppingStore,shoppingDraft,pantryShoppingEntry} from './src/shopp
 import {QuickUsePanel} from './src/QuickUsePanel';
 import {usableForCooking} from './src/consumption.mjs';
 import {CookingPanel} from './src/CookingPanel';
+import {CompletedPanel} from './src/CompletedPanel';
 import {ShoppingPanel} from './src/ShoppingPanel';
 
 const KIND = {
@@ -245,12 +246,14 @@ function Application() {
       setNotice(e.message || '완료하지 못했어요. 다시 시도해 주세요.');
     }
   };
-  const remove = async id => {
-    const data = await repo.remove(id);
+  const remove = async (id,expectedMutation) => {
+    const data = await repo.remove(id,expectedMutation);
+    if(activeRepo.current!==repo)return;
     if (data) {
       setUndo({
         repo,
-        data
+        data,
+        mutationId:repo.getSnapshot().records.find(r=>r.id===id)?.mutationId
       });
       setNotice(message('{name} · 사용 완료로 표시했어요.', {
         name: data.name
@@ -384,7 +387,7 @@ function Application() {
                     days: -d
                   }) : d === 0 ? t("오늘까지") : t('D−{days}', {
                     days: d
-                  })}</Text><Text style={s.small}>{shortDate(item.date, locale)}</Text>{usableForCooking(item,day)&&<Pressable accessibilityRole="button" testID={`quick-use-${item.id}`} onPress={()=>setQuickUse(snapshot.records.find(r=>r.id===item.id))} style={{paddingVertical:10}}><Text style={s.link}>{t('일부 사용')}</Text></Pressable>}<Pressable accessibilityRole="button" testID={`use-${item.name}`} onPress={() => run(() => remove(item.id))} style={{
+                  })}</Text><Text style={s.small}>{shortDate(item.date, locale)}</Text>{usableForCooking(item,day)&&<Pressable accessibilityRole="button" testID={`quick-use-${item.id}`} onPress={()=>setQuickUse(snapshot.records.find(r=>r.id===item.id))} style={{paddingVertical:10}}><Text style={s.link}>{t('일부 사용')}</Text></Pressable>}<Pressable accessibilityRole="button" testID={`use-${item.name}`} onPress={() => run(() => remove(item.id,snapshot.records.find(r=>r.id===item.id)?.mutationId))} style={{
                   paddingVertical: 10
                 }}><Text style={s.small}>{t("다 썼어요")}</Text></Pressable></View></View>;
           })}
@@ -413,6 +416,7 @@ function Application() {
             }]}>{t('먼저 쓰기 · {names}', {
                 names: r.urgent.map(x => t(x)).join(', ')
               })}</Text>}</Pressable>)}{!visibleRecipes.length && <View style={s.empty}><Text style={s.h3}>{t("조건에 맞는 메뉴가 없어요.")}</Text><Text style={s.muted}>{t("검색어나 보유 재료·시간 조건을 바꿔 보세요.")}</Text></View>}<Text style={s.footnote}>{t("분량과 양념은 레시피에서 확인해 주세요. 메뉴를 열어도 재고를 자동으로 차감하지 않아요.")}</Text></>}
+   {page === 'completed' && <CompletedPanel key={owner||'guest'} records={snapshot.records} repo={repo} onReview={()=>scroll.current?.scrollTo({y:0,animated:false})} onBack={()=>setPage('account')}/>}
    {page === 'account' && <><View style={s.panel}><Text style={s.h3}>{t('언어')}</Text><Text style={s.muted}>{t('기기 언어를 기준으로 시작하며, 선택한 언어는 이 기기에 저장해요.')}</Text><Choices testID="language" values={LANGUAGES.map(x => [x.code, x.label])} value={locale} disabled={languageBusy} onChange={setLanguage} /><Text style={s.small}>{t('저장된 이름과 메모는 번역하지 않아요.')}</Text></View><View style={s.panel}><Text style={s.h3}>{t('앱 정보')}</Text><View style={s.sectionTitle}><Text style={s.muted}>{t('현재 버전')}</Text><Text testID="settings-version" style={s.h3}>v{APP_VERSION}</Text></View><Text style={s.small}>{Platform.OS === 'web' ? t('웹 미리보기') : t('빌드 번호') + ' ' + (Platform.OS === 'ios' ? IOS_BUILD : ANDROID_BUILD) + ' · ' + (Platform.OS === 'ios' ? 'iOS' : 'Android')}</Text></View><Text style={s.eyebrow}>MY KITCHEN, ANYWHERE</Text><Text style={s.title}>{t('내 냉장고를\n안전하게 이어서.')}</Text>
     <View style={s.panel}><Text style={s.h3}>{owner ? t("서버에 연결된 내 계정") : t("로그인하고 재료 보관하기")}</Text><Text style={s.muted}>{owner ? session.user.email : t("기기 안의 기록은 로그인 없이도 사용할 수 있어요. 로그인하면 같은 계정의 휴대폰끼리 재료를 동기화해요.")}</Text>
      {!cloudConfigured ? <Text style={s.warning}>{t("서버 연결 설정을 준비 중이에요. 지금은 이 기기에 저장됩니다.")}</Text> : owner ? <><Text style={s.muted}>{network.error ? t(network.error) : network.time ? t('마지막 동기화 {time}', {
@@ -446,6 +450,7 @@ function Application() {
     <View style={s.panel}><View style={s.sectionTitle}><Text style={s.h3}>{t("기한 알림")}</Text><Switch testID="alerts" accessibilityLabel={t("기한 알림")} disabled={!remindersSupported} value={notifyEnabled} onValueChange={toggleAlerts} trackColor={{
                 true: '#789b6f'
               }} /></View><Text style={s.muted}>{remindersSupported ? t("3일 전 · 1일 전 · 당일 오전 9시에 알려드려요. 휴대폰에서 직접 예약해 서버 알림 비용이 없어요.") : t("휴대폰용 한칸 앱에서 날짜 알림을 켤 수 있어요.")}</Text>{remindersSupported && <Text style={s.small}>{t(notifyInfo)} · {t('앱을 열 때 예약을 갱신해요.')}</Text>}<ReminderPreview items={items} enabled={notifyEnabled}/></View>
+    <View style={s.panel}><Text style={s.h3}>{t("사용 완료 기록")}</Text><Text style={s.muted}>{t("잘못 완료한 재료를 찾아 냉장고로 복구할 수 있어요.")}</Text><Button secondary testID="open-completed" onPress={()=>setPage("completed")}>{t("사용 완료 기록 보기")}</Button></View>
     <View style={s.panel}><Text style={s.h3}>{t("백업과 복원")}</Text><Text style={s.muted}>{t("파일로 따로 보관할 수도 있어요. 백업에는 재료 이름·날짜·메모가 포함됩니다.")}</Text><Button secondary testID="export" onPress={() => run(() => exportText(JSON.stringify({
               format: 'hankan-v1',
               items
@@ -461,7 +466,7 @@ function Application() {
           color: 'white',
           fontSize: 13
         }}>{t(notice)}</Text>{undo?.repo === repo && <Pressable onPress={() => run(async () => {
-          if(undo.consumption)await repo.restoreConsumption(undo.consumption);else await repo.save(undo.data);
+          if(undo.consumption)await repo.restoreConsumption(undo.consumption);else await repo.restoreDeleted(undo.data.id,undo.mutationId);
           setUndo(null);
           setNotice('재료를 다시 넣었어요.');
         })}><Text style={{
