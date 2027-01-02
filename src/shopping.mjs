@@ -6,9 +6,9 @@ const validate=entry=>{
  return entry;
 };
 export function createShoppingStore({owner=null,storage,newId}){
- let state={ready:false,items:[],error:''},queue=Promise.resolve();const listeners=new Set(),key=shoppingKey(owner);
+ let state={ready:false,items:[],error:''},queue=Promise.resolve(),erased=false;const listeners=new Set(),key=shoppingKey(owner);
  const emit=()=>listeners.forEach(fn=>fn()),run=fn=>{const task=queue.then(fn);queue=task.catch(()=>{});return task;};
- const guard=()=>{if(!state.ready||state.error)throw Error('장보기 기록을 읽지 못했어요. 원본 보호를 위해 저장을 멈췄어요.');};
+ const guard=()=>{if(erased)throw Error('삭제한 계정의 기록은 저장할 수 없어요.');if(!state.ready||state.error)throw Error('장보기 기록을 읽지 못했어요. 원본 보호를 위해 저장을 멈췄어요.');};
  const persist=async items=>{if(items.length>100)throw Error('장보기 목록은 최대 100개까지 보관할 수 있어요.');await storage.setItem(key,JSON.stringify({format:'hankan-shopping-v1',items}));state={ready:true,items,error:''};emit();};
  return {owner,subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);},getSnapshot:()=>state,
   load:()=>run(async()=>{try{const raw=await storage.getItem(key),data=raw?JSON.parse(raw):{format:'hankan-shopping-v1',items:[]};if(data.format!=='hankan-shopping-v1'||!Array.isArray(data.items)||data.items.length>100)throw Error();const items=data.items.map(validate);if(new Set(items.map(x=>x.id)).size!==items.length)throw Error();state={ready:true,items,error:''};}catch{state={ready:true,items:[],error:'장보기 기록을 읽지 못했어요. 원본 보호를 위해 저장을 멈췄어요.'};}emit();}),
@@ -21,7 +21,8 @@ export function createShoppingStore({owner=null,storage,newId}){
   importItems:incoming=>run(async()=>{guard();const plan=planShoppingImport(state.items,incoming);if(plan.added)await persist(plan.items);return {added:plan.added,skipped:plan.skipped};}),
   check:(id,checked)=>run(async()=>{guard();await persist(state.items.map(x=>x.id===id?{...x,checked:!!checked}:x));}),
   remove:id=>run(async()=>{guard();const item=state.items.find(x=>x.id===id);if(!item)return;await persist(state.items.filter(x=>x.id!==id));return item;}),
-  restore:item=>run(async()=>{guard();validate(item);if(state.items.some(x=>x.id===item.id||normalize(x.name)===normalize(item.name)||item.ingredient&&x.ingredient===item.ingredient))return;await persist([...state.items,item]);})
+  restore:item=>run(async()=>{guard();validate(item);if(state.items.some(x=>x.id===item.id||normalize(x.name)===normalize(item.name)||item.ingredient&&x.ingredient===item.ingredient))return;await persist([...state.items,item]);}),
+  erase:()=>run(async()=>{erased=true;await storage.removeItem(key);state={ready:true,items:[],error:''};emit();})
  };
 }
 
