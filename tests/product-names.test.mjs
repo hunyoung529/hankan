@@ -59,3 +59,23 @@ test('repurchase reuse never copies expiry, opened state, notes or quantity',()=
  const result=reuseItem(old,'new');assert.equal(result.id,'new');assert.equal(result.name,'우유');assert.equal(result.quantity,'1');assert.equal(result.date,'');assert.equal(result.verified,false);assert.equal(result.opened,false);assert.equal(result.note,'');
  assert.equal(previousNames([old,{...old,id:'later'}, {...old,name:'예시',demo:true}]).length,1);
 });
+
+// Line boxes below come from recognizing real Korean package photos.
+const box=(text,block,x,y,width,height)=>({text,block,x,y,width,height});
+const autoName=lines=>applyScan(blank,{text:lines.map(l=>l.text).join('\n'),lines}).form.name;
+test('the largest lettering names products that are not in the food word list',()=>{
+ assert.equal(autoName([box('맛있는 선택의 기준',0,85,97,144,30),box('FOOD',0,81,130,151,49),box('풍국면',1,309,156,141,50),box('쫄깃하고 부드러운 식감이 일품인',3,68,314,369,45),box('찰진 메밀면',3,73,366,352,111),box('1kg 10인분 끓는 물',4,36,936,181,46)]),'찰진 메밀면');
+ assert.equal(autoName([box('CHUNG',0,176,379,171,37),box('ORIGINAL',1,114,653,227,137),box('RECIPE',1,104,722,359,201),box('런천미트',2,562,616,655,192),box('Net WT, 340g',4,746,1077,292,62)]),'런천미트');
+});
+test('small marketing copy mentioning a food cannot beat the title, including vertical titles',()=>{
+ assert.equal(autoName([box('샘표',2,451,0,84,34),box('섬마을',2,423,38,133,51),box('돌김',8,421,139,135,316),box('원초에 참기름을 발라 바삭하게 구웠습니다',10,372,483,203,16)]),'돌김');
+});
+test('stacked title lines are joined and a generic food word keeps its brand',()=>{
+ assert.equal(autoName([box('가격은 그대로',1,656,174,531,142),box('중량 33% 더',2,318,321,1107,478),box('아몬드',4,585,960,731,244),box('푸레이크',5,586,1250,719,187),box("Kellogg's",8,761,1952,402,123)]),'아몬드 푸레이크');
+ assert.equal(autoName([box('Maeil',0,184,158,107,37),box('매일',1,118,217,228,135),box('두유',1,125,377,245,138),box('고단백',2,155,627,207,62),box('설탕무첨가',2,159,736,203,46)]),'매일 두유');
+});
+test('a smaller Korean name is preferred to a huge English title; brands alone and back panels stay blank',()=>{
+ assert.equal(autoName([box('KIMCHI',0,100,100,900,220),box('Original',0,600,330,300,80),box('샘표 김치',1,620,450,260,60)]),'샘표 김치');
+ assert.equal(autoName([box('풀무원',0,100,100,400,150),box('300g',1,100,400,80,30)]),'');
+ assert.equal(autoName([box('원재료명',0,10,10,80,20),box('대두, 정제수',0,10,35,200,20),box('영양정보',1,10,80,80,20),box('고객만족센터',2,10,120,120,20)]),'');
+});

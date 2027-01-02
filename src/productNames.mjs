@@ -6,11 +6,13 @@ const sectionHeading=/원\s*재\s*료|영\s*양\s*(?:정\s*보|성\s*분)|알레
 const metadata=/소\s*비\s*기\s*한|유\s*통\s*기\s*한|제조(?:일|원|업소)|포장일|원\s*재\s*료|원산지|식품유형|영양(?:정보|성분)|보관(?:방법|하세요|하십시오)|냉[장동]\s*보관|직사광선|개봉\s*후|알레르기|알러지|주의사항|고객|상담|전화|판매원|유통전문|주소|소재지|반품|품목보고|인증|함유|내용량|중량|소비자|협동조합|주식회사|유한회사|사업자등록|대표자|유전자|www\.|https?:|\b(?:EXP|MFG|BEST BEFORE|LOT|PACKED|kcal|mg)\b|(?:^|\s)(?:나트륨|탄수화물|당류|지방|단백질|콜레스테롤)\s*(?::|\d|$)/i;
 const foods=['두부','달걀','계란','우유','두유','요거트','요구르트','치즈','대파','양파','당근','감자','애호박','버섯','시금치','양배추','토마토','오이','김치','쌀','밥','라면','국수','파스타','참치','돼지고기','삼겹살','목살','쇠고기','소고기','닭가슴살','닭고기','햄','베이컨','소시지','연어','고등어','새우','사과','바나나','딸기','귤','만두','빵','버터','크림','주스','샐러드','어묵','콩나물','숙주','상추','브로콜리','고추장','된장','간장','고춧가루','오트드링크','음료','견과','시리얼','잼','참기름','들기름','식용유','올리브유'];
 const foodWord=new RegExp(foods.join('|')+'|\\b(?:milk|tofu|egg|yogurt|cheese|chicken|salmon|bread|juice)\\b','i');
-const brands=new Set(['서울우유','매일','매일유업','풀무원','CJ','CJ제일제당','청정원','비비고','동원','오뚜기','농심','남양','빙그레','롯데','해태','오리온','삼양','상하목장','노브랜드','피코크','곰곰','HACCP','FRESH','PREMIUM','ORGANIC'].map(x=>x.toLowerCase()));
+const brands=new Set(['서울우유','매일','매일유업','풀무원','CJ','CJ제일제당','청정원','비비고','동원','오뚜기','농심','남양','빙그레','롯데','해태','오리온','삼양','상하목장','노브랜드','피코크','곰곰','HACCP','FRESH','PREMIUM','ORGANIC',
+ '샘표','해표','삼육','삼육식품','종가','종가집','사조','대상','하림','정식품','후디스','일동후디스','팔도','크라운','켈로그','포스트','동서','연세우유','파스퇴르','부산우유','건국우유','목우촌','이마트','홈플러스','농심mal',
+ 'Nongshim','Pulmuone','Sempio','Ottogi','Samyang','Dongwon','Crown','Lotte','Orion','Maeil','Binggrae','Haitai','Jongga','Bibigo','Paldo','Namyang',"Kellogg's"].map(x=>x.toLowerCase()));
 const descriptor=/^(?:(?:국산(?:콩)?|국내산|유기농|무항생제|프리미엄|신선한|맛있는|고소한|담백한|저지방|무지방|고단백|부침용|찌개용|냉동|냉장|100\s*%|우리콩)\s*)+$/;
 const key=s=>s.replace(/\s/g,'').toLowerCase();
 const normalize=text=>{
- let value=String(text||'').normalize('NFKC').trim().replace(/\s+/g,' ');
+ let value=String(text||'').normalize('NFKC').replace(/[\u1100-\u11ff\u3130-\u318f]/g,'').trim().replace(/\s+/g,' ');
  for(const word of foods.filter(x=>x.length>1))value=value.replace(new RegExp(word.split('').join('\\s*'),'g'),word);
  return value;
 };
@@ -30,6 +32,65 @@ function near(a,b){
  const below=gap>=-h*.3&&gap<h*2.8&&Math.abs((a.x||0)-(b.x||0))<Math.max(a.width||0,b.width||0,h*3);
  const right=Math.abs(b.y-a.y)<h*.7&&(b.x||0)>=(a.x||0)+(a.width||0)*.6&&(b.x||0)-(a.x||0)-(a.width||0)<h*12;
  return below||right;
+}
+// Front-of-pack titles are usually the largest lettering, often stacked over several lines,
+// and often contain no word from the food list. This path needs full line boxes.
+const promo=/만든|만들어|그대로|드세요|보세요|[습합입]니다|하세요|들어간|위한|담은|담아|가득|증량|중량|조리\s*예|이미지|기준|일품|무첨가|신제품|지퍼백|절취선|뜯는\s*곳|냉장보관|냉동보관|국내산|인분|^더[!\s]*$|\b(?:since|new|net\s*wt|serving|original|premium|recipe|ingr[eé]dients?|nutrition|calories|produced|product of|easy cut|tear here|limited edition|halal|vegan|organic|probiotics?|other)\b/i;
+const hangul=/[가-힣]/;
+const isBrand=text=>brands.has(key(text).replace(/[^가-힣a-z']/g,''));
+// Tilted or vertical boxes overstate height, so estimate one character from the box area.
+function glyphSize(line){
+ const units=[...line.text].reduce((n,c)=>n+(hangul.test(c)?1:c===' '?.3:.55),0);
+ return Math.min(line.width,line.height,Math.sqrt(line.width*line.height/Math.max(1,units)));
+}
+function boxGap(a,b){
+ return Math.max(0,Math.max(a.x,b.x)-Math.min(a.x+a.width,b.x+b.width),Math.max(a.y,b.y)-Math.min(a.y+a.height,b.y+b.height));
+}
+function readingOrder(lines){
+ const vertical=lines.filter(l=>l.text.length>1&&l.height>l.width*1.3).length>lines.length/2;
+ if(vertical)return [...lines].sort((a,b)=>a.index-b.index);
+ return [...lines].sort((a,b)=>{
+  const ay=a.y+a.height/2,by=b.y+b.height/2;
+  return Math.abs(ay-by)<Math.min(a.height,b.height)*.5?a.x-b.x:ay-by;
+ });
+}
+function titleFrom(lines,dense,blockedBlocks){
+ const boxed=lines.filter(l=>[l.x,l.y,l.width,l.height].every(Number.isFinite)&&l.width>0&&l.height>0&&l.text);
+ if(!boxed.length)return null;
+ const sizes=boxed.map(glyphSize).sort((a,b)=>a-b),median=sizes[Math.floor(sizes.length/2)];
+ const usable=boxed.map(l=>{
+  const text=clean(l.text.replace(/^.*[!！]\s*(?=[가-힣]{2})/,'')).replace(/[^가-힣a-z0-9%)]+$/i,'');
+  return {...l,text,glyph:glyphSize(l),brand:isBrand(text),korean:hangul.test(text)};
+ }).filter(l=>{
+  const letters=(l.text.match(/[가-힣a-z]/gi)||[]).length;
+  return letters>=(l.korean?1:3)&&letters/l.text.length>=.5&&l.text.length<=28&&!/[=?@]/.test(l.text)
+   &&!promo.test(l.text)&&!/\(주\)|㈜|식품$/.test(l.text)&&!metadata.test(l.text)&&!productField.test(l.text)&&!sectionHeading.test(l.text)
+   &&!(l.block!=null&&blockedBlocks.has(l.block));
+ });
+ const largest=list=>list.reduce((best,l)=>!best||l.glyph>best.glyph?l:best,null);
+ const names=usable.filter(l=>!l.brand&&l.text.length>=2),korean=largest(names.filter(l=>l.korean)),any=largest(names);
+ if(!any)return null;
+ // Export-style packs print a huge English title; the smaller Korean product name is still the useful one.
+ const seed=korean&&korean.glyph>=any.glyph*(korean.text.length>=4||foodWord.test(korean.text)?.12:.3)?korean:any;
+ const picked=[seed],length=()=>picked.reduce((n,l)=>n+l.text.length,0);
+ const join=test=>{
+  const next=usable.filter(l=>!picked.includes(l)&&l.korean===seed.korean&&l.glyph>=seed.glyph*.4&&test(l)
+   &&length()+l.text.length<=22&&!picked.some(p=>key(p.text).includes(key(l.text)))
+   &&picked.some(p=>boxGap(p,l)<seed.glyph*.6)).sort((a,b)=>b.glyph-a.glyph)[0];
+  if(next)picked.push(next);return !!next;
+ };
+ while(picked.length<4&&join(l=>!l.brand));
+ // "매일" + "두유": a bare food word needs its brand to be a useful name.
+ if(picked.length===1&&foods.includes(key(seed.text)))join(l=>l.brand);
+ const name=readingOrder(picked).map(l=>l.text).join(' ');
+ if(!valid(name)||descriptor.test(name))return null;
+ const rival=largest(names.filter(l=>!picked.includes(l)&&l.korean===seed.korean&&!key(name).includes(key(l.text))));
+ const dominance=rival?seed.glyph/rival.glyph:3,known=foodWord.test(name);
+ const large=!dense||seed.glyph>=median*2.2;
+ // English ingredient and nutrition panels have no product title to trust.
+ const latinPanel=!seed.korean&&lines.some(l=>/\bingr[eé]dients?\b|nutrition facts/i.test(l.text));
+ const safe=large&&!latinPanel&&(known||dominance>=(seed.korean?1.25:1.6));
+ return {name,safe,score:72+(known?10:0)+Math.min(8,Math.round(dominance*2)),joined:picked.length>1};
 }
 function candidatesFrom(result){
  const lines=recognizedLines(result).map((l,i)=>({...l,text:normalize(l.text),index:i})),out=[];
@@ -73,6 +134,15 @@ function candidatesFrom(result){
   const following=lines[i+1];
   if(descriptor.test(text)&&following&&!metadata.test(following.text)&&foodWord.test(following.text)&&(!line.height||near(line,following))){add(text+' '+following.text,line,false,true);}
   else add(text,line);
+ }
+ const title=titleFrom(lines,dense,blockedBlocks);
+ if(title){
+  const same=out.find(c=>c.key===key(title.name));
+  if(same?.safe)title.safe=true;
+  // Small copy that merely mentions a food must not outrank the large title.
+  for(const c of out)if(c.source!=='제품명 표시'){c.score=Math.min(c.score,50);c.safe=false;}
+  out.unshift({name:title.name,key:key(title.name),score:title.score,ingredient:inferIngredient(title.name),safe:title.safe&&!result?.cropped,
+   source:title.joined?'이어진 제품 이름':'제품 이름 후보',context:title.name.slice(0,100)});
  }
  return out;
 }
