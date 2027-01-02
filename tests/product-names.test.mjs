@@ -79,3 +79,27 @@ test('a smaller Korean name is preferred to a huge English title; brands alone a
  assert.equal(autoName([box('풀무원',0,100,100,400,150),box('300g',1,100,400,80,30)]),'');
  assert.equal(autoName([box('원재료명',0,10,10,80,20),box('대두, 정제수',0,10,35,200,20),box('영양정보',1,10,80,80,20),box('고객만족센터',2,10,120,120,20)]),'');
 });
+
+test('a large unlisted brand above a smaller food name asks instead of guessing, food name first',()=>{
+ const lines=[box('들꽃마을',0,150,80,600,140),box('순한 보리차',1,300,330,300,56),box('300 g',2,400,600,90,30)];
+ assert.equal(autoName(lines),'');
+ const names=extractNames({lines}).map(n=>n.name);assert.deepEqual(names.slice(0,2),['순한 보리차','들꽃마을']);
+});
+test('two equal-length lines recognized as vertical pairs are read back in rows',()=>{
+ const lines=[box('한결식품',0,350,60,200,48),box('매쌀',1,200,200,110,250),box('콤떡',1,325,200,110,250),box('달볶',1,450,200,110,250),box('콤이',1,575,200,110,250),box('2인분',2,400,560,100,34)];
+ assert.equal(autoName(lines),'매콤달콤 쌀떡볶이');
+ // Without the column layout the pieces are not trusted, so the other passes still run.
+ const loose=lines.map(l=>l.block===1?{...l,height:100}:l);
+ assert.equal(autoName(loose),'');
+});
+test('emulator cases that already worked keep filling the product name',()=>{
+ const cases=[
+  ['두부면',[box('두부면',0,200,200,420,140),box('고단백',1,300,400,120,40)]],
+  ['찹쌀 호떡믹스',[box('오뚜기',0,150,60,540,180),box('찹쌀 호떡믹스',1,220,330,430,72)]],
+  ['현미 누룽지',[box('현미 누룽지',0,150,220,520,110),box('100% 국내산 현미로 만든',1,200,150,400,34),box('고소함이 그대로',2,250,380,280,34),box('바삭하게 구운 간식',3,250,430,300,34)]],
+  ['메밀 막국수',[box('메밀 막국수',0,150,220,520,110),box('풀무원',1,300,100,140,48)]],
+  ['오곡 그래놀라',[box('GRANOLA',0,100,100,700,150),box('오곡 그래놀라',1,250,320,380,62)]],
+  ['플레인 요거트',[box('플레인 요거트',0,150,220,520,90),box('매일',1,300,100,100,50)]]
+ ];
+ for(const [name,lines] of cases)assert.equal(autoName(lines),name);
+});
