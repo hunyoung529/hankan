@@ -24,13 +24,16 @@
 
 Play는 가입 기능이 있는 앱에 **앱 안의 계정 삭제**와 **앱 없이 요청할 수 있는 웹 주소**를 모두 요구합니다. [공식 안내](https://support.google.com/googleplay/android-developer/answer/13327111?hl=en)
 
-- [ ] [PR 2](https://github.com/hunyoung529/hankan/pull/2)를 병합하고, 함께 들어오는 `docs/account-deletion.md`의 순서대로 서버에 적용합니다.
-- [ ] 웹 삭제 페이지를 게시할 곳을 정하고, 그 주소를 처리방침 5항에 적습니다. 메뉴 위치는 이미 적어 두었습니다.
+앱 기능은 main에 병합했고, 웹 삭제 페이지도 열려 있습니다: https://hankan.hunyoung529.workers.dev/delete-account/
+
+- [ ] [계정 삭제 문서](account-deletion.md)의 순서대로 서버에 적용합니다. 적용 전에는 앱과 웹 모두 실제로 삭제되지 않습니다.
+- [ ] 시험 계정으로 앱과 웹에서 각각 삭제되는지 확인합니다.
+- [ ] 위 주소를 Play Console의 계정 삭제 URL에 입력합니다.
 
 ### 4. 개인정보처리방침 게시하기
 
 - [ ] [한국어](privacy-policy.ko.md)·[영어](privacy-policy.en.md) 초안의 `[확인 필요]`와 `[TO CONFIRM]`을 모두 채웁니다. 국외 이전, 처리 근거, 가입 시 동의는 전문가 검토를 권합니다.
-- [ ] 로그인 없이 누구나 열 수 있는 웹 주소에 게시합니다. PDF는 쓸 수 없습니다. 이 저장소는 공개 상태이므로 GitHub Pages를 쓸 수 있지만 아직 켜지 않았습니다.
+- [ ] 로그인 없이 누구나 열 수 있는 웹 주소에 게시합니다. PDF는 쓸 수 없습니다. 계정 삭제 페이지와 같은 Cloudflare 프로젝트에 올릴 수 있습니다. 새로 배포할 때 `delete-account/`와 `_headers`도 함께 올려야 삭제 페이지가 사라지지 않습니다.
 - [ ] 앱 설정 화면에도 처리방침 링크를 넣습니다. Play의 필수 항목이며, 주소가 정해진 뒤 코드에 추가해야 합니다. [공식 안내](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en-GB)
 
 ### 5. 출시용 서명 키 만들기
@@ -53,7 +56,7 @@ Play는 가입 기능이 있는 앱에 **앱 안의 계정 삭제**와 **앱 없
 - [ ] `.env.local`에 운영 서버의 공개 URL과 publishable key가 있는지 확인합니다.
 - [ ] `npx expo prebuild --platform android --clean --no-install`을 실행합니다. `android/`는 매번 새로 생성되므로 그 안에 서명 정보를 적어 두지 마세요.
 - [ ] Android Studio로 `android/`를 열고 **Build > Generate Signed App Bundle or APK > Android App Bundle**에서 위 키와 `release`를 선택합니다.
-- [ ] 다시 올릴 때마다 `app.json`의 `versionCode`를 올립니다. 현재 값은 12입니다.
+- [ ] 다시 올릴 때마다 `app.json`의 `versionCode`를 올립니다. 현재 값은 13입니다.
 
 새 앱은 Android 16(API 36)을 대상으로 해야 하며, 현재 의존성의 기본값이 36이라 충족합니다. [공식 안내](https://developer.android.com/google/play/requirements/target-sdk)
 
