@@ -12,7 +12,8 @@ import {pantryView} from './src/pantryView.mjs';
 import { recommend } from './src/domain.mjs';
 import { createRepository, visibleItems } from './src/repository.mjs';
 import { cloud, cloudConfigured, cloudTransport } from './src/cloud';
-import { askReminders, refreshReminders, remindersSupported } from './src/reminders';
+import { askReminders, refreshReminders, remindersAllowed, remindersSupported } from './src/reminders';
+import {useReminderSchedule} from './src/useReminderSchedule.mjs';
 import { ocrSupported, readLabel } from './src/ocr';
 import { scanSummary, applyScan, scanRegions, reuseItem, previousNames } from './src/label.mjs';
 import { exportText, pickBackup } from './src/backup';
@@ -25,6 +26,7 @@ import {createShoppingStore,shoppingDraft,pantryShoppingEntry} from './src/shopp
 import {QuickUsePanel} from './src/QuickUsePanel';
 import {usableForCooking} from './src/consumption.mjs';
 import {CookingPanel} from './src/CookingPanel';
+import {CompletedPanel} from './src/CompletedPanel';
 import {ShoppingPanel} from './src/ShoppingPanel';
 import {ResetPassword,NewPassword,DeleteAccount} from './src/AccountPanels';
 import {deleteAccount} from './src/account.mjs';
@@ -95,7 +97,6 @@ function Application() {
     [recovering, setRecovering] = useState(false);
   const [notifyEnabled, setNotifyEnabled] = useState(false),
     [notifyReady, setNotifyReady] = useState(false),
-    [notifyInfo, setNotifyInfo] = useState(''),
     [importPreview, setImportPreview] = useState(null);
   const [day, setDay] = useState(today());
   useEffect(() => {
@@ -235,24 +236,17 @@ function Application() {
       clearInterval(timer);
     };
   }, [sync]);
-  useEffect(() => {
-    let active = true;
-    if (notifyReady && authReady && snapshot.ready) {
-      refreshReminders(items, notifyEnabled, locale).then(n => {
-        if (active) setNotifyInfo(notifyEnabled ? message('날짜별 알림 {count}개 예약됨', {
-          count: n
-        }) : '알림이 꺼져 있어요.');
-      }).catch(e => {
-        if (active) setNotifyInfo(e.message);
-      });
-    }
-    return () => {
-      active = false;
-    };
-  }, [items, notifyEnabled, notifyReady, authReady, snapshot.ready, day, locale]);
-  useEffect(() => () => {
-    refreshReminders([], false).catch(() => {});
-  }, [repo]);
+  const notifyInfo = useReminderSchedule({
+    repo,
+    items,
+    ready: notifyReady && authReady && snapshot.ready,
+    enabled: notifyEnabled,
+    locale,
+    day,
+    refresh: refreshReminders,
+    isAllowed: remindersAllowed,
+    appState: AppState
+  });
   const run = async fn => {
     try {
       await fn();
@@ -260,12 +254,14 @@ function Application() {
       setNotice(e.message || '완료하지 못했어요. 다시 시도해 주세요.');
     }
   };
-  const remove = async id => {
-    const data = await repo.remove(id);
+  const remove = async (id,expectedMutation) => {
+    const data = await repo.remove(id,expectedMutation);
+    if(activeRepo.current!==repo)return;
     if (data) {
       setUndo({
         repo,
-        data
+        data,
+        mutationId:repo.getSnapshot().records.find(r=>r.id===id)?.mutationId
       });
       setNotice(message('{name} · 사용 완료로 표시했어요.', {
         name: data.name
@@ -399,7 +395,7 @@ function Application() {
                     days: -d
                   }) : d === 0 ? t("오늘까지") : t('D−{days}', {
                     days: d
-                  })}</Text><Text style={s.small}>{shortDate(item.date, locale)}</Text>{usableForCooking(item,day)&&<Pressable accessibilityRole="button" testID={`quick-use-${item.id}`} onPress={()=>setQuickUse(snapshot.records.find(r=>r.id===item.id))} style={{paddingVertical:10}}><Text style={s.link}>{t('일부 사용')}</Text></Pressable>}<Pressable accessibilityRole="button" testID={`use-${item.name}`} onPress={() => run(() => remove(item.id))} style={{
+                  })}</Text><Text style={s.small}>{shortDate(item.date, locale)}</Text>{usableForCooking(item,day)&&<Pressable accessibilityRole="button" testID={`quick-use-${item.id}`} onPress={()=>setQuickUse(snapshot.records.find(r=>r.id===item.id))} style={{paddingVertical:10}}><Text style={s.link}>{t('일부 사용')}</Text></Pressable>}<Pressable accessibilityRole="button" testID={`use-${item.name}`} onPress={() => run(() => remove(item.id,snapshot.records.find(r=>r.id===item.id)?.mutationId))} style={{
                   paddingVertical: 10
                 }}><Text style={s.small}>{t("다 썼어요")}</Text></Pressable></View></View>;
           })}
@@ -428,6 +424,7 @@ function Application() {
             }]}>{t('먼저 쓰기 · {names}', {
                 names: r.urgent.map(x => t(x)).join(', ')
               })}</Text>}</Pressable>)}{!visibleRecipes.length && <View style={s.empty}><Text style={s.h3}>{t("조건에 맞는 메뉴가 없어요.")}</Text><Text style={s.muted}>{t("검색어나 보유 재료·시간 조건을 바꿔 보세요.")}</Text></View>}<Text style={s.footnote}>{t("분량과 양념은 레시피에서 확인해 주세요. 메뉴를 열어도 재고를 자동으로 차감하지 않아요.")}</Text></>}
+   {page === 'completed' && <CompletedPanel key={owner||'guest'} records={snapshot.records} repo={repo} onReview={()=>scroll.current?.scrollTo({y:0,animated:false})} onBack={()=>setPage('account')}/>}
    {page === 'account' && <>
     {owner && recovering && <NewPassword auth={cloud.auth} onDone={result => {
             setRecovering(false);
@@ -466,6 +463,7 @@ function Application() {
     <View style={s.panel}><View style={s.sectionTitle}><Text style={s.h3}>{t("기한 알림")}</Text><Switch testID="alerts" accessibilityLabel={t("기한 알림")} disabled={!remindersSupported} value={notifyEnabled} onValueChange={toggleAlerts} trackColor={{
                 true: '#789b6f'
               }} /></View><Text style={s.muted}>{remindersSupported ? t("3일 전 · 1일 전 · 당일 오전 9시에 알려드려요. 휴대폰에서 직접 예약해 서버 알림 비용이 없어요.") : t("휴대폰용 한칸 앱에서 날짜 알림을 켤 수 있어요.")}</Text>{remindersSupported && <Text style={s.small}>{t(notifyInfo)} · {t('앱을 열 때 예약을 갱신해요.')}</Text>}<ReminderPreview items={items} enabled={notifyEnabled}/></View>
+    <View style={s.panel}><Text style={s.h3}>{t("사용 완료 기록")}</Text><Text style={s.muted}>{t("잘못 완료한 재료를 찾아 냉장고로 복구할 수 있어요.")}</Text><Button secondary testID="open-completed" onPress={()=>setPage("completed")}>{t("사용 완료 기록 보기")}</Button></View>
     {owner && <DeleteAccount key={owner} email={session.user.email} onDelete={async deletePassword => {
             const result = await deleteAccount({
               auth: cloud.auth,
@@ -493,7 +491,7 @@ function Application() {
           color: 'white',
           fontSize: 13
         }}>{t(notice)}</Text>{undo?.repo === repo && <Pressable onPress={() => run(async () => {
-          if(undo.consumption)await repo.restoreConsumption(undo.consumption);else await repo.save(undo.data);
+          if(undo.consumption)await repo.restoreConsumption(undo.consumption);else await repo.restoreDeleted(undo.data.id,undo.mutationId);
           setUndo(null);
           setNotice('재료를 다시 넣었어요.');
         })}><Text style={{
@@ -1146,6 +1144,7 @@ const s = StyleSheet.create({
     maxWidth: 620
   },
   sheet: {
+    flexShrink: 1,
     backgroundColor: colors.paper,
     borderTopLeftRadius: 26,
     borderTopRightRadius: 26,

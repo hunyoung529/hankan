@@ -1,5 +1,23 @@
 // Korean source strings are stable message keys. User-entered text never goes through this catalog.
 export const en={
+  "사용 완료 기록": "Completed items",
+  "잘못 완료한 재료를 찾아 냉장고로 복구할 수 있어요.": "Find items marked complete by mistake and restore them to your pantry.",
+  "사용 완료 기록 보기": "View completed items",
+  "설정으로 돌아가기": "Back to settings",
+  "완료 전 수량과 날짜로 복구합니다. 실제 남은 양과 포장지 날짜를 확인하세요.": "Restores the quantity and date saved before completion. Check the amount remaining and the printed date.",
+  "완료 기록 검색": "Search completed items",
+  "완료 기록 {count}개": "{count} completed items",
+  "완료 기록이 없어요.": "No completed items.",
+  "검색에 맞는 완료 기록이 없어요.": "No completed items match your search.",
+  "복구할 내용 확인": "Review before restoring",
+  "냉장고로 복구": "Restore to pantry",
+  "복구 취소": "Cancel restoration",
+  "복구 후에도 날짜는 바뀌지 않아요. 지난 날짜가 새 날짜로 갱신되지 않습니다.": "Restoring does not change the date. A past date will remain in the past.",
+  "기록이 변경되었어요. 목록에서 다시 선택해 주세요.": "This record changed. Select it again from the list.",
+  "충돌 해결 후 복구할 수 있어요.": "Resolve the sync conflict before restoring.",
+  "완료 기록 더 보기": "Show more completed items",
+  "{name} · 냉장고로 복구했어요.": "{name} \u00b7 Restored to your pantry.",
+
   "준비된 {count}개 레시피에서 보유 재료와 먼저 쓸 재료를 비교해요.": "Compare your ingredients and soon-due items across {count} recipes.",
   "날짜 미확인·지남·동기화 충돌 재료는 추천 계산에서 제외해요.": "Unchecked dates, past-date items and sync conflicts are excluded from matching.",
   "메뉴·재료 검색": "Search meals or ingredients",
