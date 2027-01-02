@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src __SUPABASE_URL__; base-uri 'none'; form-action 'none'">
+<title>한칸 계정 삭제 · Delete your Hankan account</title>
+<link rel="stylesheet" href="./page.css">
+<script type="application/json" id="config">__CONFIG__</script>
+<script type="module" src="./page.mjs"></script>
+</head>
+<body>
+<main>
+ <header><strong>한칸 · Hankan</strong><button type="button" id="language" class="secondary">English</button></header>
+ <noscript><p>이 페이지를 사용하려면 자바스크립트를 켜 주세요. Please enable JavaScript to delete your account here.</p></noscript>
+ <h1 data-t="title">한칸 계정 삭제</h1>
+ <p data-t="intro"></p>
+ <p id="status" role="status" hidden></p>
+ <form id="identify"><fieldset>
+  <h2 data-t="step1"></h2>
+  <label for="email" data-t="email"></label><input id="email" type="email" autocomplete="email" required>
+  <label for="password" data-t="password"></label><input id="password" type="password" autocomplete="current-password" required>
+  <button type="submit" id="sign-in" data-t="signIn"></button>
+  <p data-t="forgot"></p>
+  <button type="button" id="link" class="secondary" data-t="sendLink"></button>
+ </fieldset></form>
+ <form id="confirm" hidden><fieldset>
+  <h2 data-t="step2"></h2>
+  <p><span data-t="account"></span>: <strong id="account"></strong></p>
+  <label class="check"><input type="checkbox" id="agree"><span data-t="agree"></span></label>
+  <button type="submit" id="remove" class="danger" data-t="remove" disabled></button>
+  <button type="button" id="cancel" class="secondary" data-t="cancel"></button>
+ </fieldset></form>
+ <section><h2 data-t="what"></h2><ul><li data-t="deleted"></li><li data-t="kept"></li><li data-t="logs"></li></ul></section>
+</main>
+</body>
+</html>
