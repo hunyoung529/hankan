@@ -21,12 +21,14 @@ export function scanSummary(result){
 export function applyScan(form,result,previousAuto={},target='both'){
  const {dates,names}=scanSummary(result),usable=dates.filter(d=>d.kind!=='manufactured');
  const next={...form},auto={...previousAuto},best=names[0];
- if(target!=='date'&&best?.automatic){
+ // A date photo may still show a printed "제품명" field; use it only when the front gave no name.
+ if(best?.automatic&&(target!=='date'||(!form.name&&best.source==='제품명 표시'))){
   const prior=String(form.name||'').replace(/\s/g,''),candidate=best.name.replace(/\s/g,'');
   const improve=form.name===previousAuto.name&&best.score>(previousAuto.nameScore||0)+12&&!prior.includes(candidate);
   if(!form.name||improve){next.name=best.name;next.ingredient=best.ingredient;auto.name=next.name;auto.nameScore=best.score;}
  }
- if(target!=='name'){
+ // Retaking the front must not disturb a date the user already confirmed.
+ if(target!=='name'&&!(target==='front'&&form.verified)){
   next.verified=false;
   if(usable.length===1&&(!form.date||form.date===previousAuto.date)){
    next.date=usable[0].date;next.dateKind=usable[0].kind;auto.date=next.date;
@@ -53,4 +55,16 @@ export function scanRegions(width,height,crop='full'){
 export function scanSize(width,height){
  const scale=Math.min(2,3200/Math.max(width,height),Math.sqrt(6000000/(width*height)));
  return {width:Math.max(1,Math.round(width*scale)),height:Math.max(1,Math.round(height*scale))};
+}
+
+// Two-photo capture: front for the name, then wherever the date is printed.
+// A photo that gave nothing keeps its step so it can be retaken or skipped.
+export function nextStep(target,summary){
+ const found=summary.dates.some(d=>d.kind!=='manufactured');
+ if(target==='date')return {step:found?'done':null,message:summary.message};
+ if(!summary.names.length)return {step:null,message:'제품 이름을 찾지 못했어요. 앞면을 더 가까이 다시 찍거나 이름을 직접 입력해 주세요.'};
+ const step=target==='front'?'date':null;
+ if(!summary.names[0].automatic)return {step,message:'이름이 확실하지 않아 후보로 남겼어요. 맞는 제품 이름을 선택해 주세요.'};
+ if(target==='name')return {step,message:'제품 이름과 날짜를 확인한 뒤 저장해 주세요.'};
+ return {step,message:found?'앞면에서 날짜도 찾았어요. 날짜가 맞으면 날짜 사진은 건너뛰어도 돼요.':'제품 이름을 읽었어요. 이제 날짜가 찍힌 곳을 찍어 주세요.'};
 }
