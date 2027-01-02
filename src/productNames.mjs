@@ -37,6 +37,10 @@ function near(a,b){
 // and often contain no word from the food list. This path needs full line boxes.
 const promo=/만든|만들어|그대로|드세요|보세요|[습합입]니다|하세요|들어간|위한|담은|담아|가득|증량|중량|조리\s*예|이미지|기준|일품|무첨가|신제품|지퍼백|절취선|뜯는\s*곳|냉장보관|냉동보관|국내산|인분|^더[!\s]*$|\b(?:since|new|net\s*wt|serving|original|premium|recipe|ingr[eé]dients?|nutrition|calories|produced|product of|easy cut|tear here|limited edition|halal|vegan|organic|probiotics?|other)\b/i;
 const hangul=/[가-힣]/;
+// Wider than the auto-fill food list: only used to doubt a large line that names no food.
+const foodEnding=/[가-힣](?:차|(?<![려으하])면|김|떡|(?<!설)탕|죽|묵|찌개|드링크|국수|국밥|볶이|볶음|구이|튀김|조림|무침|절임|강정|과자|쿠키|크래커|초코|초콜릿|사탕|젤리|푸딩|소스|양념|드레싱|믹스|가루|누룽지|그래놀라|부각|튀각|커피|라떼|에이드|막걸리|땅콩|아몬드|호두|순대|족발|피자|돈까스|너겟|핫도그|불고기|갈비|미역|다시마|멸치)(?=\s|$)|^(?:누룽지|그래놀라|커피|젤리|피자|순대|미역|다시마|멸치|쿠키|강정)/;
+const foodlike=text=>foodWord.test(text)||foodEnding.test(text);
+const longFood=new RegExp(foods.filter(x=>x.length>1).join('|'));
 const isBrand=text=>brands.has(key(text).replace(/[^가-힣a-z']/g,''));
 // Tilted or vertical boxes overstate height, so estimate one character from the box area.
 function glyphSize(line){
@@ -53,6 +57,16 @@ function readingOrder(lines){
   const ay=a.y+a.height/2,by=b.y+b.height/2;
   return Math.abs(ay-by)<Math.min(a.height,b.height)*.5?a.x-b.x:ay-by;
  });
+}
+// Two stacked lines of equal length can be recognized as side-by-side vertical pairs
+// (매콤달콤 / 쌀떡볶이 -> 매쌀, 콤떡, 달볶, 콤이). Read such columns back as rows.
+function rowsFromColumns(lines){
+ if(lines.length<3)return null;
+ const cells=lines.map(l=>[...l.text.replace(/\s/g,'')]),size=cells[0].length;
+ if(size<2||size>3||cells.some(c=>c.length!==size))return null;
+ const sorted=lines.map((l,i)=>({...l,cells:cells[i]})).sort((a,b)=>a.x-b.x);
+ if(sorted.some((l,i)=>l.height<l.width*1.2||i>0&&(l.x<sorted[i-1].x+sorted[i-1].width*.5||Math.abs(l.y-sorted[i-1].y)>l.height*.4)))return null;
+ return Array.from({length:size},(_,row)=>sorted.map(l=>l.cells[row]).join('')).join(' ');
 }
 function titleFrom(lines,dense,blockedBlocks){
  const boxed=lines.filter(l=>[l.x,l.y,l.width,l.height].every(Number.isFinite)&&l.width>0&&l.height>0&&l.text);
@@ -79,10 +93,10 @@ function titleFrom(lines,dense,blockedBlocks){
    &&picked.some(p=>boxGap(p,l)<seed.glyph*.6)).sort((a,b)=>b.glyph-a.glyph)[0];
   if(next)picked.push(next);return !!next;
  };
- while(picked.length<4&&join(l=>!l.brand));
+ while(picked.length<5&&join(l=>!l.brand));
  // "매일" + "두유": a bare food word needs its brand to be a useful name.
  if(picked.length===1&&foods.includes(key(seed.text)))join(l=>l.brand);
- const name=readingOrder(picked).map(l=>l.text).join(' ');
+ const columns=rowsFromColumns(picked),name=columns||readingOrder(picked).map(l=>l.text).join(' ');
  if(!valid(name)||descriptor.test(name))return null;
  const rival=largest(names.filter(l=>!picked.includes(l)&&l.korean===seed.korean&&!key(name).includes(key(l.text))));
  const dominance=rival?seed.glyph/rival.glyph:3,known=foodWord.test(name);
@@ -90,7 +104,13 @@ function titleFrom(lines,dense,blockedBlocks){
  // English ingredient and nutrition panels have no product title to trust.
  const latinPanel=!seed.korean&&lines.some(l=>/\bingr[eé]dients?\b|nutrition facts/i.test(l.text));
  const safe=large&&!latinPanel&&(known||dominance>=(seed.korean?1.25:1.6));
- return {name,safe,score:72+(known?10:0)+Math.min(8,Math.round(dominance*2)),joined:picked.length>1};
+ // Short pieces without a real food word are usually a misread layout, so let another pass decide.
+ const pieces=picked.length>=3&&picked.every(l=>l.text.replace(/\s/g,'').length<=2);
+ const broken=columns?!foodlike(columns):pieces&&!longFood.test(name);
+ // A large line naming no food may be an unlisted brand above the real, smaller product name.
+ const food=foodlike(name)?null:largest(names.filter(l=>!picked.includes(l)&&l.korean&&l.text.length>=3&&foodlike(l.text)&&l.glyph>=seed.glyph*.2));
+ const score=broken?45:72+(known?10:0)+Math.min(8,Math.round(dominance*2));
+ return {name,safe:safe&&!broken&&!food,score,joined:picked.length>1,alternative:food&&{name:food.text,score:score+4}};
 }
 function candidatesFrom(result){
  const lines=recognizedLines(result).map((l,i)=>({...l,text:normalize(l.text),index:i})),out=[];
@@ -138,11 +158,16 @@ function candidatesFrom(result){
  const title=titleFrom(lines,dense,blockedBlocks);
  if(title){
   const same=out.find(c=>c.key===key(title.name));
-  if(same?.safe)title.safe=true;
+  if(same?.safe&&!title.alternative)title.safe=true;
   // Small copy that merely mentions a food must not outrank the large title.
   for(const c of out)if(c.source!=='제품명 표시'){c.score=Math.min(c.score,50);c.safe=false;}
   out.unshift({name:title.name,key:key(title.name),score:title.score,ingredient:inferIngredient(title.name),safe:title.safe&&!result?.cropped,
    source:title.joined?'이어진 제품 이름':'제품 이름 후보',context:title.name.slice(0,100)});
+  if(title.alternative&&valid(title.alternative.name)){
+   const {name,score}=title.alternative;
+   for(let i=out.length-1;i>=0;i--)if(out[i].key===key(name)&&out[i].source!=='제품명 표시')out.splice(i,1);
+   out.unshift({name,key:key(name),score,ingredient:inferIngredient(name),safe:false,source:'제품 이름 후보',context:name});
+  }
  }
  return out;
 }
